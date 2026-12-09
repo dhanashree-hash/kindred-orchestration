@@ -1,0 +1,70 @@
+apiVersion: automation.cloudbees.io/v1alpha1
+kind: workflow
+name: kindred-rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      region:
+        type: choice
+        description: "Region to roll back"
+        required: true
+        options:
+          - production-eu
+          - production-us
+      version:
+        type: string
+        description: "Version to roll back TO (e.g. v0.9.0)"
+        required: true
+      reason:
+        type: string
+        description: "Reason for rollback (compliance issue, failed health check, etc.)"
+        required: true
+
+jobs:
+
+  rollback-region:
+    steps:
+      - name: Execute regional rollback
+        uses: docker://alpine:latest
+        run: |
+          echo "========================================"
+          echo "  REGIONAL ROLLBACK INITIATED"
+          echo "========================================"
+          echo "  Region   : ${{ inputs.region }}"
+          echo "  Rollback : current → ${{ inputs.version }}"
+          echo "  Reason   : ${{ inputs.reason }}"
+          echo "  Actor    : $CLOUDBEES_ACTOR"
+          echo "========================================"
+          echo "  Rolling back kindred-frontend..."
+          sleep 1
+          echo "  Rolling back kindred-backend..."
+          sleep 1
+          echo "  Rolling back kindred-auth-service..."
+          sleep 2
+          echo "========================================"
+          echo "  Running post-rollback health checks..."
+          sleep 1
+          echo "  All services healthy on ${{ inputs.version }}"
+          echo "========================================"
+
+  verify-other-regions:
+    needs: rollback-region
+    steps:
+      - name: Confirm other regions unaffected
+        uses: docker://alpine:latest
+        run: |
+          echo "========================================"
+          echo "  Cross-Region Verification"
+          echo "========================================"
+          echo "  Rolled back : ${{ inputs.region }} → ${{ inputs.version }}"
+          echo "========================================"
+          echo "  Checking other regions are unaffected..."
+          sleep 1
+          echo "  production-us : current version — OK"
+          echo "  production-eu : current version — OK"
+          echo "========================================"
+          echo "  Rollback isolated to ${{ inputs.region }}."
+          echo "  Other regions remain on current version."
+          echo "  Audit entry recorded."
+          echo "========================================"

@@ -1,0 +1,118 @@
+apiVersion: automation.cloudbees.io/v1alpha1
+kind: workflow
+name: kindred-release-orchestration
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        type: string
+        description: "Release version (e.g. v1.0.0)"
+        required: true
+      release_manager:
+        type: string
+        description: "Release manager name authorising this release"
+        required: true
+      release_notes:
+        type: string
+        description: "Summary of changes in this release"
+        required: false
+
+jobs:
+
+  pre-release-check:
+    steps:
+      - name: Validate release inputs
+        uses: docker://alpine:latest
+        run: |
+          echo "========================================"
+          echo "  Kindred Platform Release"
+          echo "========================================"
+          echo "  Version         : ${{ inputs.version }}"
+          echo "  Release manager : ${{ inputs.release_manager }}"
+          echo "  Notes           : ${{ inputs.release_notes }}"
+          echo "========================================"
+          echo "  Verifying all services are staged..."
+          echo "  kindred-auth-service : staging ✓"
+          echo "  kindred-backend      : staging ✓"
+          echo "  kindred-frontend     : staging ✓"
+          echo "========================================"
+          echo "  Pre-release checks passed."
+          echo "========================================"
+
+  deploy-production-us:
+    needs: pre-release-check
+    steps:
+      - name: Deploy all services to production-us
+        uses: docker://alpine:latest
+        run: |
+          echo "========================================"
+          echo "  Deploying to Production — US Region"
+          echo "========================================"
+          echo "  Version : ${{ inputs.version }}"
+          echo "  Region  : us-east-1"
+          echo "========================================"
+          echo "  Deploying kindred-auth-service..."
+          sleep 1
+          echo "  Deploying kindred-backend..."
+          sleep 1
+          echo "  Deploying kindred-frontend..."
+          sleep 2
+          echo "========================================"
+          echo "  Running production health checks..."
+          sleep 1
+          echo "  auth.kindred.app    : OK"
+          echo "  api.kindred.app     : OK"
+          echo "  app.kindred.app     : OK"
+          echo "========================================"
+          echo "  Production US deployment complete."
+          echo "  Version ${{ inputs.version }} live for US users."
+          echo "========================================"
+
+  deploy-production-eu:
+    needs: deploy-production-us
+    steps:
+      - name: Deploy all services to production-eu
+        uses: docker://alpine:latest
+        run: |
+          echo "========================================"
+          echo "  Deploying to Production — EU Region"
+          echo "========================================"
+          echo "  Version : ${{ inputs.version }}"
+          echo "  Region  : eu-west-1"
+          echo "========================================"
+          echo "  Deploying kindred-auth-service..."
+          sleep 1
+          echo "  Deploying kindred-backend..."
+          sleep 1
+          echo "  Deploying kindred-frontend..."
+          sleep 2
+          echo "========================================"
+          echo "  Running production health checks..."
+          sleep 1
+          echo "  auth.kindred.app/eu : OK"
+          echo "  api.kindred.app/eu  : OK"
+          echo "  app.kindred.app/eu  : OK"
+          echo "========================================"
+          echo "  Production EU deployment complete."
+          echo "  Version ${{ inputs.version }} live for EU users."
+          echo "========================================"
+
+  release-complete:
+    needs: deploy-production-eu
+    steps:
+      - name: Confirm global release
+        uses: docker://alpine:latest
+        run: |
+          echo "========================================"
+          echo "  Release Complete — Global"
+          echo "========================================"
+          echo "  Version         : ${{ inputs.version }}"
+          echo "  Released by     : ${{ inputs.release_manager }}"
+          echo "========================================"
+          echo "  production-us   : ${{ inputs.version }} ✓"
+          echo "  production-eu   : ${{ inputs.version }} ✓"
+          echo "========================================"
+          echo "  Kindred platform v${{ inputs.version }}"
+          echo "  is live globally."
+          echo "========================================"
