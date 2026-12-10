@@ -19,6 +19,7 @@ metadata:
     - name: Production EU
       jobs:
         - job1
+        - DeployerEU
 jobs:
   deploy-to-staging:
     steps:
@@ -28,20 +29,21 @@ jobs:
         run: echo "Deploying to staging"
   job:
     needs: deploy-to-staging
-    runs-on: default
-    environment: production-us
-    steps:
-      - run: echo "hello world"
-        uses: docker://golang:1.20.3-alpine3.17
-        name: Say hello
-        shell: sh
+    timeout-minutes: 4320
+    delegates: cloudbees-io/manual-approval/custom-job.yml@v1
+    with:
+      disallowLaunchByUser: false
+      notifyAllEligibleUsers: false
+      approvers: f605b110-f39c-11f1-9771-42010a83ae0f,5e25a748-d136-11f1-b462-42010a83ae0f
   job1:
-    needs:
-      - job
-    runs-on: default
+    needs: job
+    timeout-minutes: 4320
+    delegates: cloudbees-io/manual-approval/custom-job.yml@v1
+    with:
+      disallowLaunchByUser: false
+      notifyAllEligibleUsers: false
+      approvers: f605b110-f39c-11f1-9771-42010a83ae0f,5e25a748-d136-11f1-b462-42010a83ae0f
+  DeployerEU:
+    needs: job1
+    uses: .cloudbees/workflows/deployer.yaml
     environment: production-eu
-    steps:
-      - run: echo "hello world"
-        uses: docker://golang:1.20.3-alpine3.17
-        name: Say hello
-        shell: sh
