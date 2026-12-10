@@ -13,6 +13,12 @@ metadata:
     - name: staging
       jobs:
         - deploy-to-staging
+    - name: Production US
+      jobs:
+        - job
+    - name: Production EU
+      jobs:
+        - job1
 jobs:
   deploy-to-staging:
     steps:
@@ -20,3 +26,22 @@ jobs:
         uses: docker://golang:1.20.3-alpine3.17
         shell: sh
         run: echo "Deploying to staging"
+  job:
+    needs: deploy-to-staging
+    runs-on: default
+    environment: production-us
+    steps:
+      - run: echo "hello world"
+        uses: docker://golang:1.20.3-alpine3.17
+        name: Say hello
+        shell: sh
+  job1:
+    needs:
+      - job
+    runs-on: default
+    environment: production-eu
+    steps:
+      - run: echo "hello world"
+        uses: docker://golang:1.20.3-alpine3.17
+        name: Say hello
+        shell: sh
