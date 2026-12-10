@@ -16,6 +16,7 @@ metadata:
     - name: Production US
       jobs:
         - job
+        - DeployerUS
     - name: Production EU
       jobs:
         - job1
@@ -36,7 +37,7 @@ jobs:
       notifyAllEligibleUsers: false
       approvers: f605b110-f39c-11f1-9771-42010a83ae0f,5e25a748-d136-11f1-b462-42010a83ae0f
   job1:
-    needs: job
+    needs: DeployerUS
     timeout-minutes: 4320
     delegates: cloudbees-io/manual-approval/custom-job.yml@v1
     with:
@@ -47,3 +48,8 @@ jobs:
     needs: job1
     uses: .cloudbees/workflows/deployer.yaml
     environment: production-eu
+  DeployerUS:
+    needs:
+      - job
+    uses: .cloudbees/workflows/deployer.yaml
+    environment: production-us
