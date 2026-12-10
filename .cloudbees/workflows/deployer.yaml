@@ -1,0 +1,36 @@
+apiVersion: automation.cloudbees.io/v1alpha1
+kind: workflow
+name: deployer
+
+on:
+  workflow_call:
+    inputs:
+      manifest:
+        type: string
+        required: true
+      environment:
+        type: string
+        required: true
+
+jobs:
+
+  deploy-auth-service:
+    if: ${{ fromJSON(inputs.manifest)['kindred-auth-service']['kindred-auth-service'].deploy }}
+    uses: dhanashree-hash/kindred-auth-service/.cloudbees/workflows/deploy.yaml@main
+    with:
+      artifact-id: ${{ fromJSON(inputs.manifest)['kindred-auth-service']['kindred-auth-service'].id }}
+      environment: ${{ inputs.environment }}
+
+  deploy-backend:
+    if: ${{ fromJSON(inputs.manifest)['kindred-backend']['kindred-backend'].deploy }}
+    uses: dhanashree-hash/kindred-backend/.cloudbees/workflows/deploy.yaml@main
+    with:
+      artifact-id: ${{ fromJSON(inputs.manifest)['kindred-backend']['kindred-backend'].id }}
+      environment: ${{ inputs.environment }}
+
+  deploy-frontend:
+    if: ${{ fromJSON(inputs.manifest)['kindred-frontend']['kindred-frontend'].deploy }}
+    uses: dhanashree-hash/kindred-frontend/.cloudbees/workflows/deploy.yaml@main
+    with:
+      artifact-id: ${{ fromJSON(inputs.manifest)['kindred-frontend']['kindred-frontend'].id }}
+      environment: ${{ inputs.environment }}
