@@ -16,11 +16,9 @@ metadata:
     - name: Production US
       jobs:
         - job
-        - DeployerUS
     - name: Production EU
       jobs:
         - job1
-        - DeployerEU
 jobs:
   deploy-to-staging:
     steps:
@@ -39,26 +37,13 @@ jobs:
       disallowLaunchByUser: false
       notifyAllEligibleUsers: false
       approvers: f605b110-f39c-11f1-9771-42010a83ae0f,5e25a748-d136-11f1-b462-42010a83ae0f
-      instructions: "Review staging deployment and approve kindred-platform for Production US"
-  DeployerUS:
-    needs:
-      - job
-    uses: .cloudbees/workflows/deployer.yaml
-    with:
-      manifest: ${{ inputs.manifest }}
-      environment: production-us
+      instructions: Review staging deployment and approve kindred-platform for Production US
   job1:
-    needs: DeployerUS
+    needs: job
     timeout-minutes: 4320
     delegates: cloudbees-io/manual-approval/custom-job.yml@v1
     with:
       disallowLaunchByUser: false
       notifyAllEligibleUsers: false
       approvers: f605b110-f39c-11f1-9771-42010a83ae0f,5e25a748-d136-11f1-b462-42010a83ae0f
-      instructions: "Review Production US deployment and approve kindred-platform for Production EU"
-  DeployerEU:
-    needs: job1
-    uses: .cloudbees/workflows/deployer.yaml
-    with:
-      manifest: ${{ inputs.manifest }}
-      environment: production-eu
+      instructions: Review Production US deployment and approve kindred-platform for Production EU
