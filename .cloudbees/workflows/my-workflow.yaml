@@ -25,9 +25,12 @@ jobs:
   deploy-to-staging:
     steps:
       - name: Deploy to staging
-        uses: docker://golang:1.20.3-alpine3.17
-        shell: sh
-        run: echo "Deploying to staging"
+        uses: docker://alpine:latest
+        run: |
+          echo "Deploying all services to staging..."
+          echo "Manifest: ${{ inputs.manifest }}"
+          sleep 2
+          echo "Staging deployment complete."
   job:
     needs: deploy-to-staging
     timeout-minutes: 4320
@@ -36,6 +39,14 @@ jobs:
       disallowLaunchByUser: false
       notifyAllEligibleUsers: false
       approvers: f605b110-f39c-11f1-9771-42010a83ae0f,5e25a748-d136-11f1-b462-42010a83ae0f
+      instructions: "Review staging deployment and approve kindred-platform for Production US"
+  DeployerUS:
+    needs:
+      - job
+    uses: .cloudbees/workflows/deployer.yaml
+    with:
+      manifest: ${{ inputs.manifest }}
+      environment: production-us
   job1:
     needs: DeployerUS
     timeout-minutes: 4320
@@ -44,12 +55,10 @@ jobs:
       disallowLaunchByUser: false
       notifyAllEligibleUsers: false
       approvers: f605b110-f39c-11f1-9771-42010a83ae0f,5e25a748-d136-11f1-b462-42010a83ae0f
+      instructions: "Review Production US deployment and approve kindred-platform for Production EU"
   DeployerEU:
     needs: job1
     uses: .cloudbees/workflows/deployer.yaml
-    environment: production-eu
-  DeployerUS:
-    needs:
-      - job
-    uses: .cloudbees/workflows/deployer.yaml
-    environment: production-us
+    with:
+      manifest: ${{ inputs.manifest }}
+      environment: production-eu
