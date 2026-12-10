@@ -27,10 +27,3 @@ jobs:
     with:
       artifact-id: ${{ fromJSON(inputs.manifest)['kindred-backend']['kindred-backend'].id }}
       environment: ${{ inputs.environment }}
-
-  deploy-frontend:
-    if: ${{ fromJSON(inputs.manifest)['kindred-frontend']['kindred-frontend'].deploy }}
-    uses: dhanashree-hash/kindred-frontend/.cloudbees/workflows/deploy.yaml@main
-    with:
-      artifact-id: ${{ fromJSON(inputs.manifest)['kindred-frontend']['kindred-frontend'].id }}
-      environment: ${{ inputs.environment }}
