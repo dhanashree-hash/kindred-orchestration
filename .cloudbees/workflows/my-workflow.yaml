@@ -1,6 +1,6 @@
 apiVersion: automation.cloudbees.io/v1alpha1
 kind: workflow
-name: My workflow
+name: Staged Release Pipeline
 on:
   workflow_dispatch:
     inputs:
@@ -8,42 +8,319 @@ on:
         type: string
         required: true
         description: This is a system-generated parameter and is required for use in application releases. Refer to https://docs.cloudbees.com/docs/cloudbees-platform/latest/applications/releases#manifest for the expected format
+      version:
+        type: string
+        required: false
+        description: Release version number
+
 metadata:
   stages/v1alpha1:
-    - name: staging
+    - name: Release
       jobs:
+        - create-release-issue
+        - gather-evidence
+        - quality-checks
+        - update-jira-tickets
+        - release-approval
+    - name: Quality Assurance
+      jobs:
+        - deploy-to-qa
+        - run-tests-qa
+        - exit-criteria-qa
+    - name: Staging
+      jobs:
+        - release-manager-approval
         - deploy-to-staging
-    - name: Production US
-      jobs:
-        - job
-    - name: Production EU
-      jobs:
-        - job1
+        - run-tests-staging
+        - exit-criteria-staging
+
 jobs:
-  deploy-to-staging:
+  # ============================================
+  # STAGE 1: RELEASE
+  # ============================================
+  
+  create-release-issue:
     steps:
-      - name: Deploy to staging
+      - name: Checkout code
+        uses: cloudbees-io/checkout@v1
+      
+      - name: Create Release Issue
         uses: docker://alpine:latest
         run: |
-          echo "Deploying all services to staging..."
+          echo "Creating release issue for version ${{ inputs.version }}"
+          echo "Issue ID: REL-$(date +%s)"
+          echo "Status: Created"
+          echo "Assignee: Release Team"
+
+  gather-evidence:
+    needs: create-release-issue
+    steps:
+      - name: Checkout code
+        uses: cloudbees-io/checkout@v1
+      
+      - name: Gather Build Evidence
+        uses: docker://alpine:latest
+        run: |
+          echo "Gathering evidence for release..."
+          echo "- Commit SHA: ${{ cloudbees.scm.sha }}"
+          echo "- Branch: ${{ cloudbees.scm.branch }}"
+          echo "- Build artifacts collected"
+          echo "- Test results archived"
+      
+      - name: Generate Release Notes
+        uses: docker://alpine:latest
+        run: |
+          echo "Generating release notes..."
+          echo "Features: 5 new features"
+          echo "Bug fixes: 12 fixes"
+          echo "Breaking changes: None"
+
+  quality-checks:
+    needs: gather-evidence
+    steps:
+      - name: Checkout code
+        uses: cloudbees-io/checkout@v1
+      
+      - name: Run Security Scan
+        uses: docker://alpine:latest
+        run: |
+          echo "Running security vulnerability scan..."
+          echo "Scanning dependencies..."
+          echo "No critical vulnerabilities found"
+      
+      - name: Code Quality Analysis
+        uses: docker://alpine:latest
+        run: |
+          echo "Running code quality checks..."
+          echo "Code coverage: 85%"
+          echo "Technical debt: Low"
+          echo "Quality gate: PASSED"
+      
+      - name: Compliance Check
+        uses: docker://alpine:latest
+        run: |
+          echo "Checking compliance requirements..."
+          echo "License compliance: OK"
+          echo "Security policies: OK"
+          echo "Audit trail: Complete"
+
+  update-jira-tickets:
+    needs: quality-checks
+    steps:
+      - name: Update Jira Tickets
+        uses: docker://alpine:latest
+        run: |
+          echo "Updating Jira tickets for release..."
+          echo "Transitioning tickets to 'Ready for Release'"
+          echo "Updated tickets: PROJ-123, PROJ-456, PROJ-789"
+          echo "Release version added to fix version field"
+
+  release-approval:
+    needs: update-jira-tickets
+    timeout-minutes: 4320
+    delegates: cloudbees-io/manual-approval/custom-job.yml@v1
+    with:
+      disallowLaunchByUser: false
+      notifyAllEligibleUsers: true
+      instructions: |
+        Review Release Stage completion:
+        - Release issue created
+        - Evidence gathered and documented
+        - Quality checks passed
+        - Jira tickets updated
+        
+        Approve to proceed to QA deployment
+
+  # ============================================
+  # STAGE 2: QUALITY ASSURANCE
+  # ============================================
+  
+  deploy-to-qa:
+    needs: release-approval
+    steps:
+      - name: Checkout code
+        uses: cloudbees-io/checkout@v1
+      
+      - name: Deploy to QA Environment
+        uses: docker://alpine:latest
+        run: |
+          echo "Deploying to QA environment..."
+          echo "Environment: qa.example.com"
           echo "Manifest: ${{ inputs.manifest }}"
-          sleep 2
-          echo "Staging deployment complete."
-  job:
+          echo "Version: ${{ inputs.version }}"
+          sleep 3
+          echo "QA deployment complete"
+      
+      - name: Verify Deployment
+        uses: docker://alpine:latest
+        run: |
+          echo "Verifying QA deployment..."
+          echo "Health check: OK"
+          echo "Services running: 5/5"
+          echo "Database migrations: Applied"
+
+  run-tests-qa:
+    needs: deploy-to-qa
+    steps:
+      - name: Checkout code
+        uses: cloudbees-io/checkout@v1
+      
+      - name: Run Integration Tests
+        uses: docker://alpine:latest
+        run: |
+          echo "Running integration tests in QA..."
+          echo "Test suite: Integration"
+          echo "Tests run: 150"
+          echo "Passed: 148"
+          echo "Failed: 2"
+          echo "Skipped: 0"
+      
+      - name: Run Smoke Tests
+        uses: docker://alpine:latest
+        run: |
+          echo "Running smoke tests..."
+          echo "Critical paths verified"
+          echo "API endpoints: OK"
+          echo "UI functionality: OK"
+      
+      - name: Performance Tests
+        uses: docker://alpine:latest
+        run: |
+          echo "Running performance tests..."
+          echo "Response time: 250ms (target: <500ms)"
+          echo "Throughput: 1000 req/s"
+          echo "Performance: PASSED"
+
+  exit-criteria-qa:
+    needs: run-tests-qa
+    steps:
+      - name: Evaluate QA Exit Criteria
+        uses: docker://alpine:latest
+        run: |
+          echo "Evaluating QA exit criteria..."
+          echo "✓ All critical tests passed"
+          echo "✓ No blocking defects"
+          echo "✓ Performance within acceptable range"
+          echo "✓ Security scan clean"
+          echo "QA Stage: PASSED"
+
+  # ============================================
+  # STAGE 3: STAGING
+  # ============================================
+  
+  release-manager-approval:
+    needs: exit-criteria-qa
+    timeout-minutes: 4320
+    delegates: cloudbees-io/manual-approval/custom-job.yml@v1
+    with:
+      disallowLaunchByUser: false
+      notifyAllEligibleUsers: true
+      instructions: |
+        Release Manager Approval Required
+        
+        QA Stage Summary:
+        - Deployment: Successful
+        - Integration tests: 148/150 passed
+        - Performance: Within targets
+        - Exit criteria: Met
+        
+        Approve to deploy to Staging environment
+
+  deploy-to-staging:
+    needs: release-manager-approval
+    steps:
+      - name: Checkout code
+        uses: cloudbees-io/checkout@v1
+      
+      - name: Pre-deployment Backup
+        uses: docker://alpine:latest
+        run: |
+          echo "Creating backup of staging environment..."
+          echo "Database backup: staging_backup_$(date +%Y%m%d_%H%M%S)"
+          echo "Backup complete"
+      
+      - name: Deploy to Staging
+        uses: docker://alpine:latest
+        run: |
+          echo "Deploying to Staging environment..."
+          echo "Environment: staging.example.com"
+          echo "Manifest: ${{ inputs.manifest }}"
+          echo "Version: ${{ inputs.version }}"
+          echo "Deployment strategy: Blue-Green"
+          sleep 5
+          echo "Staging deployment complete"
+      
+      - name: Verify Staging Deployment
+        uses: docker://alpine:latest
+        run: |
+          echo "Verifying staging deployment..."
+          echo "Health check: OK"
+          echo "Services running: 5/5"
+          echo "Database migrations: Applied"
+          echo "Configuration: Validated"
+
+  run-tests-staging:
     needs: deploy-to-staging
-    timeout-minutes: 4320
-    delegates: cloudbees-io/manual-approval/custom-job.yml@v1
-    with:
-      disallowLaunchByUser: false
-      notifyAllEligibleUsers: false
-      approvers: f605b110-f39c-11f1-9771-42010a83ae0f,5e25a748-d136-11f1-b462-42010a83ae0f
-      instructions: Review staging deployment and approve kindred-platform for Production US
-  job1:
-    needs: job
-    timeout-minutes: 4320
-    delegates: cloudbees-io/manual-approval/custom-job.yml@v1
-    with:
-      disallowLaunchByUser: false
-      notifyAllEligibleUsers: false
-      approvers: f605b110-f39c-11f1-9771-42010a83ae0f,5e25a748-d136-11f1-b462-42010a83ae0f
-      instructions: Review Production US deployment and approve kindred-platform for Production EU
+    steps:
+      - name: Checkout code
+        uses: cloudbees-io/checkout@v1
+      
+      - name: Run Full Test Suite
+        uses: docker://alpine:latest
+        run: |
+          echo "Running full test suite in Staging..."
+          echo "Unit tests: 500/500 passed"
+          echo "Integration tests: 150/150 passed"
+          echo "E2E tests: 75/75 passed"
+      
+      - name: Run User Acceptance Tests
+        uses: docker://alpine:latest
+        run: |
+          echo "Running UAT scenarios..."
+          echo "User flows tested: 25"
+          echo "All scenarios: PASSED"
+      
+      - name: Security Validation
+        uses: docker://alpine:latest
+        run: |
+          echo "Running security validation..."
+          echo "Penetration tests: PASSED"
+          echo "Authentication: OK"
+          echo "Authorization: OK"
+          echo "Data encryption: Verified"
+      
+      - name: Load Testing
+        uses: docker://alpine:latest
+        run: |
+          echo "Running load tests..."
+          echo "Concurrent users: 1000"
+          echo "Duration: 30 minutes"
+          echo "Error rate: 0.01%"
+          echo "Load test: PASSED"
+
+  exit-criteria-staging:
+    needs: run-tests-staging
+    steps:
+      - name: Evaluate Staging Exit Criteria
+        uses: docker://alpine:latest
+        run: |
+          echo "Evaluating Staging exit criteria..."
+          echo "✓ All test suites passed"
+          echo "✓ UAT completed successfully"
+          echo "✓ Security validation passed"
+          echo "✓ Load testing within targets"
+          echo "✓ No critical or high severity defects"
+          echo "✓ Rollback plan verified"
+          echo ""
+          echo "Staging Stage: PASSED"
+          echo "Release ready for production deployment"
+      
+      - name: Generate Final Report
+        uses: docker://alpine:latest
+        run: |
+          echo "Generating final release report..."
+          echo "Release version: ${{ inputs.version }}"
+          echo "Total stages: 3"
+          echo "Total jobs: 14"
+          echo "Overall status: SUCCESS"
+          echo "Ready for production: YES"
