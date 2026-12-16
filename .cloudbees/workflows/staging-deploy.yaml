@@ -9,13 +9,14 @@ on:
 
 jobs:
 
+  # auth-service and backend deploy in PARALLEL — demonstrates multi-service parallel pipelines
   deploy-auth-service:
     steps:
       - name: Deploy kindred-auth-service to staging
         uses: docker://alpine:latest
         run: |
           echo "========================================"
-          echo "  [1/3] kindred-auth-service → staging"
+          echo "  [parallel] kindred-auth-service → staging"
           echo "========================================"
           echo "  Repo   : dhanashree-hash/kindred-auth-service"
           echo "  Commit : $CLOUDBEES_SHA"
@@ -23,15 +24,25 @@ jobs:
           echo "  Health check: staging-auth.kindred.app → OK"
           echo "  Status : DEPLOYED"
           echo "========================================"
+      - name: Publish auth-service deployment evidence
+        uses: cloudbees-io/publish-evidence-item@v1
+        with:
+          content: |
+            ## kindred-auth-service — Staging
+            | Field       | Value |
+            |-------------|-------|
+            | Environment | staging |
+            | Endpoint    | staging-auth.kindred.app |
+            | Commit      | ${{ cloudbees.scm.sha }} |
+            | Status      | ✓ Deployed |
 
   deploy-backend:
-    needs: deploy-auth-service
     steps:
       - name: Deploy kindred-backend to staging
         uses: docker://alpine:latest
         run: |
           echo "========================================"
-          echo "  [2/3] kindred-backend → staging"
+          echo "  [parallel] kindred-backend → staging"
           echo "========================================"
           echo "  Repo   : dhanashree-hash/kindred-backend"
           echo "  Commit : $CLOUDBEES_SHA"
@@ -39,15 +50,33 @@ jobs:
           echo "  Health check: staging-api.kindred.app → OK"
           echo "  Status : DEPLOYED"
           echo "========================================"
+      - name: Publish backend deployment evidence
+        uses: cloudbees-io/publish-evidence-item@v1
+        with:
+          content: |
+            ## kindred-backend — Staging
+            | Field       | Value |
+            |-------------|-------|
+            | Environment | staging |
+            | Endpoint    | staging-api.kindred.app |
+            | Commit      | ${{ cloudbees.scm.sha }} |
+            | Status      | ✓ Deployed |
 
+  # frontend waits for both auth-service AND backend to be ready
   deploy-frontend:
-    needs: deploy-backend
+    needs:
+      - deploy-auth-service
+      - deploy-backend
     steps:
       - name: Deploy kindred-frontend to staging
         uses: docker://alpine:latest
         run: |
           echo "========================================"
-          echo "  [3/3] kindred-frontend → staging"
+          echo "  kindred-frontend → staging"
+          echo "========================================"
+          echo "  Dependencies:"
+          echo "  kindred-auth-service : READY ✓"
+          echo "  kindred-backend      : READY ✓"
           echo "========================================"
           echo "  Repo   : dhanashree-hash/kindred-frontend"
           echo "  Commit : $CLOUDBEES_SHA"
@@ -55,6 +84,17 @@ jobs:
           echo "  Health check: staging-app.kindred.app → OK"
           echo "  Status : DEPLOYED"
           echo "========================================"
+      - name: Publish frontend deployment evidence
+        uses: cloudbees-io/publish-evidence-item@v1
+        with:
+          content: |
+            ## kindred-frontend — Staging
+            | Field       | Value |
+            |-------------|-------|
+            | Environment | staging |
+            | Endpoint    | staging-app.kindred.app |
+            | Commit      | ${{ cloudbees.scm.sha }} |
+            | Status      | ✓ Deployed |
 
   staging-validation:
     needs: deploy-frontend
@@ -70,6 +110,16 @@ jobs:
           echo "  staging-app.kindred.app   : OK"
           echo "========================================"
           echo "  All services healthy on staging."
-          echo "  Platform ready for production release."
+          echo "  Ready for UAT release."
           echo "  Trigger release-orchestration to promote."
           echo "========================================"
+      - name: Publish staging validation evidence
+        uses: cloudbees-io/publish-evidence-item@v1
+        with:
+          content: |
+            ## Staging Full-Stack Validation
+            | Service              | Endpoint                       | Status |
+            |----------------------|--------------------------------|--------|
+            | kindred-auth-service | staging-auth.kindred.app       | ✓ OK   |
+            | kindred-backend      | staging-api.kindred.app        | ✓ OK   |
+            | kindred-frontend     | staging-app.kindred.app        | ✓ OK   |

@@ -17,6 +17,10 @@ on:
         type: string
         description: "Summary of changes in this release"
         required: false
+      simulate_failure:
+        type: boolean
+        description: "Simulate a deployment failure at UAT Region-2 (for demo)"
+        required: false
 
 jobs:
 
@@ -40,79 +44,221 @@ jobs:
           echo "  Pre-release checks passed."
           echo "========================================"
 
-  deploy-production-us:
+  notify-approval-uat-region-1:
     needs: pre-release-check
     steps:
-      - name: Deploy all services to production-us
+      - name: Send Slack approval request for UAT Region-1
         uses: docker://alpine:latest
         run: |
-          echo "========================================"
-          echo "  Deploying to Production — US Region"
-          echo "========================================"
-          echo "  Version : ${{ inputs.version }}"
-          echo "  Region  : us-east-1"
-          echo "========================================"
-          echo "  Deploying kindred-auth-service..."
-          sleep 1
-          echo "  Deploying kindred-backend..."
-          sleep 1
-          echo "  Deploying kindred-frontend..."
-          sleep 2
-          echo "========================================"
-          echo "  Running production health checks..."
-          sleep 1
-          echo "  auth.kindred.app    : OK"
-          echo "  api.kindred.app     : OK"
-          echo "  app.kindred.app     : OK"
-          echo "========================================"
-          echo "  Production US deployment complete."
-          echo "  Version ${{ inputs.version }} live for US users."
-          echo "========================================"
+          apk add --no-cache curl -q
+          RUN_URL="https://cloudbees.io/demoorganization/bdd89b43-c58c-4f29-aefa-9db9a756c51e/applications/371b8663-b10d-4dd9-94d3-f676d42e5252/runs"
+          curl -s -X POST "${{ secrets.SLACK_WEBHOOK_URL }}" \
+            -H 'Content-type: application/json' \
+            -d "{
+              \"blocks\": [
+                {
+                  \"type\": \"header\",
+                  \"text\": {\"type\": \"plain_text\", \"text\": \"🚀 Approval Required — UAT Region-1\"}
+                },
+                {
+                  \"type\": \"section\",
+                  \"fields\": [
+                    {\"type\": \"mrkdwn\", \"text\": \"*Version:*\n\`${{ inputs.version }}\`\"},
+                    {\"type\": \"mrkdwn\", \"text\": \"*Release Manager:*\n${{ inputs.release_manager }}\"},
+                    {\"type\": \"mrkdwn\", \"text\": \"*Services:*\nauth-service, backend, frontend\"},
+                    {\"type\": \"mrkdwn\", \"text\": \"*Notes:*\n${{ inputs.release_notes }}\"}
+                  ]
+                },
+                {
+                  \"type\": \"actions\",
+                  \"elements\": [
+                    {
+                      \"type\": \"button\",
+                      \"text\": {\"type\": \"plain_text\", \"text\": \"✅ Approve in CloudBees\"},
+                      \"style\": \"primary\",
+                      \"url\": \"${RUN_URL}\"
+                    }
+                  ]
+                }
+              ]
+            }"
 
-  deploy-production-eu:
-    needs: deploy-production-us
+  approve-uat-region-1:
+    needs: notify-approval-uat-region-1
+    environment: uat-region-1
     steps:
-      - name: Deploy all services to production-eu
+      - name: Approved — proceeding to UAT Region-1
+        uses: docker://alpine:latest
+        run: |
+          echo "UAT Region-1 release ${{ inputs.version }} approved."
+          echo "Proceeding with deployment..."
+
+  deploy-uat-region-1:
+    needs: approve-uat-region-1
+    steps:
+      - name: Deploy all services to UAT Region-1
         uses: docker://alpine:latest
         run: |
           echo "========================================"
-          echo "  Deploying to Production — EU Region"
+          echo "  Deploying to UAT Region-1"
           echo "========================================"
           echo "  Version : ${{ inputs.version }}"
-          echo "  Region  : eu-west-1"
           echo "========================================"
-          echo "  Deploying kindred-auth-service..."
+          echo "  [1/3] Deploying kindred-auth-service..."
           sleep 1
-          echo "  Deploying kindred-backend..."
+          echo "        auth.kindred.app/uat1 : OK"
+          echo "  [2/3] Deploying kindred-backend..."
           sleep 1
-          echo "  Deploying kindred-frontend..."
+          echo "        api.kindred.app/uat1  : OK"
+          echo "  [3/3] Deploying kindred-frontend..."
           sleep 2
+          echo "        app.kindred.app/uat1  : OK"
           echo "========================================"
-          echo "  Running production health checks..."
+          echo "  UAT Region-1 deployment complete. ✓"
+          echo "========================================"
+      - name: Publish UAT Region-1 deployment evidence
+        uses: cloudbees-io/publish-evidence-item@v1
+        with:
+          content: |
+            ## UAT Region-1 Deployment
+            | Field       | Value |
+            |-------------|-------|
+            | Version     | ${{ inputs.version }} |
+            | Region      | UAT Region-1 |
+            | auth-service | app.kindred.app/uat1 ✓ |
+            | backend     | api.kindred.app/uat1 ✓ |
+            | frontend    | app.kindred.app/uat1 ✓ |
+            | Released by | ${{ inputs.release_manager }} |
+
+  notify-approval-uat-region-2:
+    needs: deploy-uat-region-1
+    steps:
+      - name: Send Slack approval request for UAT Region-2
+        uses: docker://alpine:latest
+        run: |
+          apk add --no-cache curl -q
+          RUN_URL="https://cloudbees.io/demoorganization/bdd89b43-c58c-4f29-aefa-9db9a756c51e/applications/371b8663-b10d-4dd9-94d3-f676d42e5252/runs"
+          curl -s -X POST "${{ secrets.SLACK_WEBHOOK_URL }}" \
+            -H 'Content-type: application/json' \
+            -d "{
+              \"blocks\": [
+                {
+                  \"type\": \"header\",
+                  \"text\": {\"type\": \"plain_text\", \"text\": \"🚀 Approval Required — UAT Region-2\"}
+                },
+                {
+                  \"type\": \"section\",
+                  \"fields\": [
+                    {\"type\": \"mrkdwn\", \"text\": \"*Version:*\n\`${{ inputs.version }}\`\"},
+                    {\"type\": \"mrkdwn\", \"text\": \"*Release Manager:*\n${{ inputs.release_manager }}\"},
+                    {\"type\": \"mrkdwn\", \"text\": \"*UAT Region-1:*\n${{ inputs.version }} ✓ deployed\"},
+                    {\"type\": \"mrkdwn\", \"text\": \"*Notes:*\n${{ inputs.release_notes }}\"}
+                  ]
+                },
+                {
+                  \"type\": \"actions\",
+                  \"elements\": [
+                    {
+                      \"type\": \"button\",
+                      \"text\": {\"type\": \"plain_text\", \"text\": \"✅ Approve in CloudBees\"},
+                      \"style\": \"primary\",
+                      \"url\": \"${RUN_URL}\"
+                    }
+                  ]
+                }
+              ]
+            }"
+
+  approve-uat-region-2:
+    needs: notify-approval-uat-region-2
+    environment: uat-region-2
+    steps:
+      - name: Approved — proceeding to UAT Region-2
+        uses: docker://alpine:latest
+        run: |
+          echo "UAT Region-2 release ${{ inputs.version }} approved."
+          echo "Proceeding with deployment..."
+
+  deploy-uat-region-2:
+    needs: approve-uat-region-2
+    steps:
+      - name: Deploy all services to UAT Region-2
+        uses: docker://alpine:latest
+        run: |
+          echo "========================================"
+          echo "  Deploying to UAT Region-2"
+          echo "========================================"
+          echo "  Version : ${{ inputs.version }}"
+          echo "========================================"
+          echo "  [1/3] Deploying kindred-auth-service..."
           sleep 1
-          echo "  auth.kindred.app/eu : OK"
-          echo "  api.kindred.app/eu  : OK"
-          echo "  app.kindred.app/eu  : OK"
+          echo "        auth.kindred.app/uat2 : OK"
+          echo "  [2/3] Deploying kindred-backend..."
+          sleep 1
+          echo "        api.kindred.app/uat2  : OK"
+          echo "  [3/3] Deploying kindred-frontend..."
+          sleep 2
+
+          # Simulate failure if requested (for AI assistant demo)
+          if [ "${{ inputs.simulate_failure }}" = "true" ]; then
+            echo "========================================"
+            echo "  ERROR: Health check failed!"
+            echo "  app.kindred.app/uat2 — connection refused"
+            echo "  Container failed to start: OOMKilled"
+            echo "  Deployment rolled back automatically."
+            echo "========================================"
+            exit 1
+          fi
+
+          echo "        app.kindred.app/uat2  : OK"
           echo "========================================"
-          echo "  Production EU deployment complete."
-          echo "  Version ${{ inputs.version }} live for EU users."
+          echo "  UAT Region-2 deployment complete. ✓"
           echo "========================================"
+      - name: Publish UAT Region-2 deployment evidence
+        uses: cloudbees-io/publish-evidence-item@v1
+        with:
+          content: |
+            ## UAT Region-2 Deployment
+            | Field       | Value |
+            |-------------|-------|
+            | Version     | ${{ inputs.version }} |
+            | Region      | UAT Region-2 |
+            | auth-service | auth.kindred.app/uat2 ✓ |
+            | backend     | api.kindred.app/uat2 ✓ |
+            | frontend    | app.kindred.app/uat2 ✓ |
+            | Released by | ${{ inputs.release_manager }} |
 
   release-complete:
-    needs: deploy-production-eu
+    needs: deploy-uat-region-2
     steps:
-      - name: Confirm global release
+      - name: Confirm release and notify Slack
         uses: docker://alpine:latest
         run: |
+          apk add --no-cache curl -q
           echo "========================================"
-          echo "  Release Complete — Global"
+          echo "  Release Complete"
           echo "========================================"
-          echo "  Version         : ${{ inputs.version }}"
-          echo "  Released by     : ${{ inputs.release_manager }}"
+          echo "  Version      : ${{ inputs.version }}"
+          echo "  Released by  : ${{ inputs.release_manager }}"
+          echo "  UAT Region-1 : ${{ inputs.version }} ✓"
+          echo "  UAT Region-2 : ${{ inputs.version }} ✓"
           echo "========================================"
-          echo "  production-us   : ${{ inputs.version }} ✓"
-          echo "  production-eu   : ${{ inputs.version }} ✓"
-          echo "========================================"
-          echo "  Kindred platform v${{ inputs.version }}"
-          echo "  is live globally."
-          echo "========================================"
+          curl -s -X POST "${{ secrets.SLACK_WEBHOOK_URL }}" \
+            -H 'Content-type: application/json' \
+            -d "{
+              \"blocks\": [
+                {
+                  \"type\": \"header\",
+                  \"text\": {\"type\": \"plain_text\", \"text\": \"✅ Kindred ${{ inputs.version }} Released Successfully\"}
+                },
+                {
+                  \"type\": \"section\",
+                  \"fields\": [
+                    {\"type\": \"mrkdwn\", \"text\": \"*Version:*\n\`${{ inputs.version }}\`\"},
+                    {\"type\": \"mrkdwn\", \"text\": \"*Released by:*\n${{ inputs.release_manager }}\"},
+                    {\"type\": \"mrkdwn\", \"text\": \"*UAT Region-1:*\napp.kindred.app/uat1 ✓\"},
+                    {\"type\": \"mrkdwn\", \"text\": \"*UAT Region-2:*\napp.kindred.app/uat2 ✓\"}
+                  ]
+                }
+              ]
+            }"
