@@ -8,6 +8,7 @@ on:
         type: string
         required: true
         description: This is a system-generated parameter and is required for use in application releases. Refer to https://docs.cloudbees.com/docs/cloudbees-platform/latest/applications/releases#manifest for the expected format
+
 metadata:
   stages/v1alpha1:
     - name: staging
@@ -15,30 +16,191 @@ metadata:
         - deploy-to-staging
     - name: uat-region-1
       jobs:
+        - notify-approval-uat-region-1
         - Approval
+        - deploy-uat-region-1
     - name: uat-region-2
       jobs:
+        - notify-approval-uat-region-2
         - Approval2
+        - deploy-uat-region-2
+
 jobs:
+
   deploy-to-staging:
     steps:
       - name: Deploy to staging
-        uses: docker://golang:1.20.3-alpine3.17
-        shell: sh
-        run: echo "Deploying to staging"
-  Approval:
+        uses: docker://alpine:latest
+        run: |
+          echo "========================================"
+          echo "  Deploying Kindred Platform to Staging"
+          echo "========================================"
+          sleep 2
+          echo "  kindred-auth-service : staging ✓"
+          echo "  kindred-backend      : staging ✓"
+          echo "  kindred-frontend     : staging ✓"
+          echo "========================================"
+          echo "  Staging deployment complete."
+          echo "========================================"
+
+  notify-approval-uat-region-1:
     needs: deploy-to-staging
+    steps:
+      - name: Send Slack approval request for UAT Region-1
+        uses: docker://alpine:latest
+        run: |
+          apk add --no-cache curl -q
+          RUN_URL="https://cloudbees.io/demoorganization/bdd89b43-c58c-4f29-aefa-9db9a756c51e/applications/371b8663-b10d-4dd9-94d3-f676d42e5252/runs"
+          curl -s -X POST "${{ secrets.SLACK_WEBHOOK_URL }}" \
+            -H 'Content-type: application/json' \
+            -d "{
+              \"blocks\": [
+                {
+                  \"type\": \"header\",
+                  \"text\": {\"type\": \"plain_text\", \"text\": \"🚀 Approval Required — UAT Region-1\"}
+                },
+                {
+                  \"type\": \"section\",
+                  \"text\": {
+                    \"type\": \"mrkdwn\",
+                    \"text\": \"Kindred Platform is ready to deploy to *UAT Region-1*. Please review and approve.\"
+                  }
+                },
+                {
+                  \"type\": \"section\",
+                  \"fields\": [
+                    {\"type\": \"mrkdwn\", \"text\": \"*Services:*\nauth-service, backend, frontend\"},
+                    {\"type\": \"mrkdwn\", \"text\": \"*Triggered by:*\n$CLOUDBEES_ACTOR\"}
+                  ]
+                },
+                {
+                  \"type\": \"actions\",
+                  \"elements\": [
+                    {
+                      \"type\": \"button\",
+                      \"text\": {\"type\": \"plain_text\", \"text\": \"✅ Approve in CloudBees\"},
+                      \"style\": \"primary\",
+                      \"url\": \"${RUN_URL}\"
+                    }
+                  ]
+                }
+              ]
+            }"
+
+  Approval:
+    needs: notify-approval-uat-region-1
     timeout-minutes: 4320
     delegates: cloudbees-io/manual-approval/custom-job.yml@v1
     with:
       disallowLaunchByUser: false
-      notifyAllEligibleUsers: false
+      notifyAllEligibleUsers: true
       approvers: 9dba8aa0-f84f-11f1-9bff-42010a83ae6f,f605b110-f39c-11f1-9771-42010a83ae0f
-  Approval2:
+
+  deploy-uat-region-1:
     needs: Approval
+    steps:
+      - name: Deploy to UAT Region-1
+        uses: docker://alpine:latest
+        run: |
+          echo "========================================"
+          echo "  Deploying Kindred Platform — UAT Region-1"
+          echo "========================================"
+          sleep 2
+          echo "  kindred-auth-service : uat-region-1 ✓"
+          echo "  kindred-backend      : uat-region-1 ✓"
+          echo "  kindred-frontend     : uat-region-1 ✓"
+          echo "========================================"
+          echo "  UAT Region-1 deployment complete."
+          echo "========================================"
+
+  notify-approval-uat-region-2:
+    needs: deploy-uat-region-1
+    steps:
+      - name: Send Slack approval request for UAT Region-2
+        uses: docker://alpine:latest
+        run: |
+          apk add --no-cache curl -q
+          RUN_URL="https://cloudbees.io/demoorganization/bdd89b43-c58c-4f29-aefa-9db9a756c51e/applications/371b8663-b10d-4dd9-94d3-f676d42e5252/runs"
+          curl -s -X POST "${{ secrets.SLACK_WEBHOOK_URL }}" \
+            -H 'Content-type: application/json' \
+            -d "{
+              \"blocks\": [
+                {
+                  \"type\": \"header\",
+                  \"text\": {\"type\": \"plain_text\", \"text\": \"🚀 Approval Required — UAT Region-2\"}
+                },
+                {
+                  \"type\": \"section\",
+                  \"text\": {
+                    \"type\": \"mrkdwn\",
+                    \"text\": \"UAT Region-1 deployment succeeded. Kindred Platform is ready for *UAT Region-2*.\"
+                  }
+                },
+                {
+                  \"type\": \"section\",
+                  \"fields\": [
+                    {\"type\": \"mrkdwn\", \"text\": \"*UAT Region-1:*\n✅ Deployed\"},
+                    {\"type\": \"mrkdwn\", \"text\": \"*Triggered by:*\n$CLOUDBEES_ACTOR\"}
+                  ]
+                },
+                {
+                  \"type\": \"actions\",
+                  \"elements\": [
+                    {
+                      \"type\": \"button\",
+                      \"text\": {\"type\": \"plain_text\", \"text\": \"✅ Approve in CloudBees\"},
+                      \"style\": \"primary\",
+                      \"url\": \"${RUN_URL}\"
+                    }
+                  ]
+                }
+              ]
+            }"
+
+  Approval2:
+    needs: notify-approval-uat-region-2
     timeout-minutes: 4320
     delegates: cloudbees-io/manual-approval/custom-job.yml@v1
     with:
       disallowLaunchByUser: false
-      notifyAllEligibleUsers: false
+      notifyAllEligibleUsers: true
       approvers: 9dba8aa0-f84f-11f1-9bff-42010a83ae6f,f605b110-f39c-11f1-9771-42010a83ae0f
+
+  deploy-uat-region-2:
+    needs: Approval2
+    steps:
+      - name: Deploy to UAT Region-2
+        uses: docker://alpine:latest
+        run: |
+          echo "========================================"
+          echo "  Deploying Kindred Platform — UAT Region-2"
+          echo "========================================"
+          sleep 2
+          echo "  kindred-auth-service : uat-region-2 ✓"
+          echo "  kindred-backend      : uat-region-2 ✓"
+          echo "  kindred-frontend     : uat-region-2 ✓"
+          echo "========================================"
+          echo "  UAT Region-2 deployment complete."
+          echo "========================================"
+      - name: Notify Slack — Release complete
+        uses: docker://alpine:latest
+        run: |
+          apk add --no-cache curl -q
+          curl -s -X POST "${{ secrets.SLACK_WEBHOOK_URL }}" \
+            -H 'Content-type: application/json' \
+            -d "{
+              \"blocks\": [
+                {
+                  \"type\": \"header\",
+                  \"text\": {\"type\": \"plain_text\", \"text\": \"✅ Kindred Platform Released Successfully\"}
+                },
+                {
+                  \"type\": \"section\",
+                  \"fields\": [
+                    {\"type\": \"mrkdwn\", \"text\": \"*UAT Region-1:*\n✅ Deployed\"},
+                    {\"type\": \"mrkdwn\", \"text\": \"*UAT Region-2:*\n✅ Deployed\"},
+                    {\"type\": \"mrkdwn\", \"text\": \"*Released by:*\n$CLOUDBEES_ACTOR\"}
+                  ]
+                }
+              ]
+            }"
