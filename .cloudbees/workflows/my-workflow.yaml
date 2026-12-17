@@ -116,7 +116,6 @@ jobs:
       notifyAllEligibleUsers: false
       approvers: f605b110-f39c-11f1-9771-42010a83ae0f
   deploy-to-qa:
-    needs: release-approval
     steps:
       - name: Checkout code
         uses: cloudbees-io/checkout@v1
@@ -136,6 +135,7 @@ jobs:
           echo "Health check: OK"
           echo "Services running: 5/5"
           echo "Database migrations: Applied"
+    needs: release-approval
   run-tests-qa:
     needs: deploy-to-qa
     steps:
@@ -177,7 +177,6 @@ jobs:
           echo "✓ Security scan clean"
           echo "QA Stage: PASSED"
   release-manager-approval:
-    needs: exit-criteria-qa
     timeout-minutes: 4320
     delegates: cloudbees-io/manual-approval/custom-job.yml@v1
     with:
@@ -194,8 +193,11 @@ jobs:
       disallowLaunchByUser: false
       notifyAllEligibleUsers: false
       approvers: f605b110-f39c-11f1-9771-42010a83ae0f
+    needs: exit-criteria-qa
   deploy-to-staging:
     needs: release-manager-approval
+    runs-on: default
+    environment: staging
     steps:
       - name: Checkout code
         uses: cloudbees-io/checkout@v1
